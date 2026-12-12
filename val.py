@@ -9,10 +9,12 @@ from transformers import (
     BitsAndBytesConfig,
 )
 from tqdm import tqdm
+from data_preprocess import get_system_prompt
 
 MODEL_ID = "Qwen/Qwen3-4B-Instruct-2507"
 ADAPTER = "qwen-lora"
 VAL_PATH = "data/Данные_для_кандидатов/val.csv"
+OUTPUT_PATH = "val_predictions.csv"
 
 BATCH_SIZE = 4
 MAX_BATCH_TOKENS = 2048
@@ -64,13 +66,7 @@ def make_prompt(row):
     prompt = [
         {
             "role": "system",
-            "content": (
-                "Определи итоговую максимальную цену по тексту."
-                "Если указано несколько цен, выбрать наибольшую."
-                "Если указан диапозон, выбрать верхнюю границу."
-                "Верни только текст цены, скопируй её дословно из диалога без преобразования чисел и единиц."
-                "Если нет подходящей цены, верни NONE."
-            ),
+            "content": get_system_prompt(row["vertical"])
         },
         {
             "role": "user",
@@ -153,6 +149,17 @@ for batch in tqdm(batches, desc="Inference"):
 
         predictions[row["chat_id"]] = text or "NONE"
 
+# Сохраняем в исходном порядке val.csv.
+with open(OUTPUT_PATH, "w", encoding="utf-8", newline="") as f:
+    writer = csv.DictWriter(f, fieldnames=["chat_id", "target"])
+    writer.writeheader()
+
+    for row in rows:
+        writer.writerow({
+            "chat_id": row["chat_id"],
+            "target": predictions[row["chat_id"]],
+        })
+
 scores = []
 
 for vertical in ["Goods", "Transport", "Realty", "Services"]:
@@ -181,3 +188,4 @@ for vertical in ["Goods", "Transport", "Realty", "Services"]:
     )
 
 print(f"Macro-F1: {sum(scores) / len(scores):.6f}")
+print(f"Предсказания сохранены в {OUTPUT_PATH}")
