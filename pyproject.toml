@@ -1,0 +1,22 @@
+[project]
+name = "avitointernshiptesttask2027-1"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate>=1.16.0",
+    "bitsandbytes>=0.51.0",
+    "datasets>=5.2.0",
+    "peft>=0.22.0",
+    "torch>=2.15.0",
+    "transformers>=5.27.1",
+    "trl>=1.20.0",
+]
+
+[project.scripts]
+avitointernshiptesttask2027-1 = "avitointernshiptesttask2027_1:main"
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
