@@ -149,7 +149,6 @@ for batch in tqdm(batches, desc="Inference"):
 
         predictions[row["chat_id"]] = text or "NONE"
 
-# Сохраняем в исходном порядке val.csv.
 with open(OUTPUT_PATH, "w", encoding="utf-8", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=["chat_id", "target"])
     writer.writeheader()
