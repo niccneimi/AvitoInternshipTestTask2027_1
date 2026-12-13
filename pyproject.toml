@@ -10,12 +10,10 @@ dependencies = [
     "datasets>=5.2.0",
     "peft>=0.22.0",
     "torch>=2.15.0",
+    "tqdm>=4.70.1",
     "transformers>=5.27.1",
     "trl>=1.20.0",
 ]
-
-[project.scripts]
-avitointernshiptesttask2027-1 = "avitointernshiptesttask2027_1:main"
 
 [build-system]
 requires = ["uv_build>=0.12.23,<0.13.0"]

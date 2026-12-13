@@ -69,6 +69,7 @@ dependencies = [
     { name = "datasets" },
     { name = "peft" },
     { name = "torch" },
+    { name = "tqdm" },
     { name = "transformers" },
     { name = "trl" },
 ]
@@ -80,6 +81,7 @@ requires-dist = [
     { name = "datasets", specifier = ">=5.2.0" },
     { name = "peft", specifier = ">=0.22.0" },
     { name = "torch", specifier = ">=2.15.0" },
+    { name = "tqdm", specifier = ">=4.70.1" },
     { name = "transformers", specifier = ">=5.27.1" },
     { name = "trl", specifier = ">=1.20.0" },
 ]
