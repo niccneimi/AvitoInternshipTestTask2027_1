@@ -9,6 +9,7 @@ from transformers import (
     BitsAndBytesConfig,
 )
 from tqdm import tqdm
+from data_preprocess import get_system_prompt
 
 MODEL_ID = "Qwen/Qwen3-4B-Instruct-2507"
 ADAPTER = "qwen-lora"
@@ -66,13 +67,7 @@ def make_prompt(row):
     prompt = [
         {
             "role": "system",
-            "content": (
-                "Определи итоговую максимальную цену по тексту."
-                "Если указано несколько цен, выбрать наибольшую."
-                "Если указан диапозон, выбрать верхнюю границу."
-                "Верни только текст цены, скопируй её дословно из диалога без преобразования чисел и единиц."
-                "Если нет подходящей цены, верни NONE."
-            ),
+            "content": get_system_prompt(row["vertical"])
         },
         {
             "role": "user",

@@ -9,10 +9,6 @@ model_id = "Qwen/Qwen3-4B-Instruct-2507"
 
 set_seed(42)
 
-def is_services(example):
-    category = example["prompt"][1]["content"].split("\n", 1)[0]
-    return category == "Категория: Services"
-
 local_rank = int(os.environ.get("LOCAL_RANK", 0))
 
 torch.backends.cuda.enable_flash_sdp(False)
@@ -34,16 +30,7 @@ model = AutoModelForCausalLM.from_pretrained(
 model.config.use_cache = False
 
 tokenizer = AutoTokenizer.from_pretrained(model_id, local_files_only=True,)
-dataset = load_dataset("json", data_files="data/Данные_для_кандидатов/train.jsonl", split="train")
-baseline_subset = dataset.shuffle(seed=42).select(range(2000))
-baseline_non_services = baseline_subset.filter(
-    lambda example: not is_services(example)
-)
-all_services = dataset.filter(is_services)
-train_dataset = concatenate_datasets([
-    baseline_non_services,
-    all_services,
-]).shuffle(seed=42)
+train_dataset = load_dataset("json", data_files="data/Данные_для_кандидатов/train.jsonl", split="train")
 
 trainer = SFTTrainer(
     model=model,
