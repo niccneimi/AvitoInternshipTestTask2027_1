@@ -9,7 +9,9 @@ from transformers import (
     BitsAndBytesConfig,
 )
 from tqdm import tqdm
+
 from data_preprocess import get_system_prompt
+from postprocess import fuzzy_snap
 
 MODEL_ID = "Qwen/Qwen3-4B-Instruct-2507"
 ADAPTER = "qwen-lora"
@@ -32,9 +34,15 @@ base_model = AutoModelForCausalLM.from_pretrained(
     ),
     device_map={"": "cuda:0"},
     attn_implementation="sdpa",
+    use_kernels=False,
+    local_files_only=True,
 )
 
-model = PeftModel.from_pretrained(base_model, ADAPTER)
+model = PeftModel.from_pretrained(
+    base_model,
+    ADAPTER,
+    local_files_only=True,
+)
 model.eval()
 model.config.use_cache = True
 
@@ -46,6 +54,7 @@ else:
 tokenizer = AutoTokenizer.from_pretrained(
     ADAPTER,
     padding_side="left",
+    local_files_only=True,
 )
 tokenizer.padding_side = "left"
 tokenizer.truncation_side = "left"
@@ -67,24 +76,30 @@ def make_prompt(row):
     prompt = [
         {
             "role": "system",
-            "content": get_system_prompt(row["vertical"])
+            "content": get_system_prompt(row["vertical"]),
         },
         {
             "role": "user",
-            "content": f"Категория: {row['vertical']}\n\n{dialogue}",
+            "content": (
+                f"Категория: {row['vertical']}\n\n"
+                f"{dialogue}"
+            ),
         },
     ]
 
-    return tokenizer.apply_chat_template(
+    rendered = tokenizer.apply_chat_template(
         prompt,
         tokenize=False,
         add_generation_prompt=True,
     )
 
+    return rendered, dialogue
+
 prepared = []
 
 for row in tqdm(rows, desc="Токенизация"):
-    prompt = make_prompt(row)
+    prompt, dialogue = make_prompt(row)
+
     length = min(
         len(tokenizer(
             prompt,
@@ -92,7 +107,13 @@ for row in tqdm(rows, desc="Токенизация"):
         )["input_ids"]),
         MAX_PROMPT_TOKENS,
     )
-    prepared.append((length, row, prompt))
+
+    prepared.append((
+        length,
+        row,
+        prompt,
+        dialogue,
+    ))
 
 prepared.sort(key=lambda item: item[0])
 
@@ -119,6 +140,7 @@ if current_batch:
     batches.append(current_batch)
 
 predictions = {}
+snapped_changes = 0
 
 for batch in tqdm(batches, desc="Inference"):
     prompts = [item[2] for item in batch]
@@ -143,21 +165,29 @@ for batch in tqdm(batches, desc="Inference"):
 
     prompt_width = inputs["input_ids"].shape[1]
 
-    for index, (_, row, _) in enumerate(batch):
-        text = tokenizer.decode(
+    for index, (_, row, _, dialogue) in enumerate(batch):
+        raw_text = tokenizer.decode(
             outputs[index, prompt_width:],
             skip_special_tokens=True,
         ).strip()
 
-        if not text or text.upper() == "NONE":
-            text = "NONE"
+        if not raw_text or raw_text.upper() == "NONE":
+            raw_text = "NONE"
 
-        predictions[str(row["chat_id"])] = text
+        final_text = fuzzy_snap(
+            raw_text,
+            dialogue,
+        )
+
+        snapped_changes += int(final_text != raw_text)
+
+        predictions[str(row["chat_id"])] = final_text
 
 with open(OUTPUT_PATH, "w", encoding="utf-8", newline="") as f:
     writer = csv.DictWriter(
         f,
         fieldnames=["chat_id", "target_price"],
+        lineterminator="\n",
     )
     writer.writeheader()
 
@@ -177,10 +207,13 @@ expected_ids = [str(row["chat_id"]) for row in rows]
 answer_ids = [row["chat_id"] for row in answer_rows]
 
 assert len(answer_rows) == len(rows), "Неверное число строк"
-assert len(set(answer_ids)) == len(answer_ids), "Есть повторяющиеся chat_id"
-assert set(answer_ids) == set(expected_ids), "Набор chat_id не совпадает"
-assert all(row["target_price"].strip() for row in answer_rows), (
-    "Есть пустые target_price"
+assert len(set(answer_ids)) == len(answer_ids), (
+    "Есть повторяющиеся chat_id"
 )
-
-print(f"Готово: {len(answer_rows)} строк сохранено в {OUTPUT_PATH}")
+assert set(answer_ids) == set(expected_ids), (
+    "Набор chat_id не совпадает"
+)
+assert all(
+    row["target_price"].strip()
+    for row in answer_rows
+), "Есть пустые target_price"

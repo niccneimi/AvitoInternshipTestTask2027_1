@@ -187,4 +187,3 @@ for vertical in ["Goods", "Transport", "Realty", "Services"]:
     )
 
 print(f"Macro-F1: {sum(scores) / len(scores):.6f}")
-print(f"Предсказания сохранены в {OUTPUT_PATH}")

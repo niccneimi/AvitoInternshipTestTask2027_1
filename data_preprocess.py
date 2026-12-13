@@ -1,6 +1,10 @@
 import csv
 import json
 
+TRAIN_PATH = "data/Данные_для_кандидатов/train.csv"
+VAL_PATH = "data/Данные_для_кандидатов/val.csv"
+OUTPUT_PATH = "data/Данные_для_кандидатов/train_final.jsonl"
+
 BASE_SYSTEM = (
     "Определи итоговую максимальную цену по тексту. "
     "Если указано несколько цен, выбрать наибольшую. "
@@ -30,36 +34,63 @@ SERVICES_SYSTEM = (
 def get_system_prompt(vertical):
     return SERVICES_SYSTEM if vertical == "Services" else BASE_SYSTEM
 
-with (
-    open("data/Данные_для_кандидатов/train.csv", encoding="utf-8", newline="") as src,
-    open("data/Данные_для_кандидатов/train.jsonl", "w", encoding="utf-8") as dst,
-):
-    for row in csv.DictReader(src):
-        messages = json.loads(row["payload"])
-        dialogue = []
-        for m in messages:
-            if not m["side"]:
-                dialogue.append(m['text'])
-        dialogue = "\n".join(dialogue)
+def main():
+    seen_chat_ids = set()
+    written = 0
+    duplicates = 0
 
-        # dialogue = "\n".join(
-        #     f"{'Продавец' if m['side'] else 'Покупатель'}: {m['text']}"
-        #     for m in messages
-        # )
+    with open(OUTPUT_PATH, "w", encoding="utf-8") as dst:
+        for path in [TRAIN_PATH, VAL_PATH]:
+            with open(
+                path,
+                encoding="utf-8-sig",
+                newline="",
+            ) as src:
+                for row in csv.DictReader(src):
+                    chat_id = str(row["chat_id"])
 
-        example = {
-            "prompt": [
-                {
-                    "role": "system",
-                    "content": get_system_prompt(row["vertical"]),
-                },
-                {
-                    "role": "user",
-                    "content": f"Категория: {row['vertical']}\n\n{dialogue}",
-                },
-            ],
-            "completion": [
-                {"role": "assistant", "content": row["target"]}
-            ],
-        }
-        dst.write(json.dumps(example, ensure_ascii=False) + "\n")
+                    if chat_id in seen_chat_ids:
+                        duplicates += 1
+                        continue
+
+                    seen_chat_ids.add(chat_id)
+
+                    messages = json.loads(row["payload"])
+                    dialogue = "\n".join(
+                        message["text"]
+                        for message in messages
+                        if not message["side"]
+                    )
+
+                    example = {
+                        "prompt": [
+                            {
+                                "role": "system",
+                                "content": get_system_prompt(
+                                    row["vertical"]
+                                ),
+                            },
+                            {
+                                "role": "user",
+                                "content": (
+                                    f"Категория: {row['vertical']}\n\n"
+                                    f"{dialogue}"
+                                ),
+                            },
+                        ],
+                        "completion": [{
+                            "role": "assistant",
+                            "content": row["target"],
+                        }],
+                    }
+
+                    dst.write(
+                        json.dumps(
+                            example,
+                            ensure_ascii=False,
+                        ) + "\n"
+                    )
+                    written += 1
+
+if __name__ == "__main__":
+    main()
